@@ -66,12 +66,8 @@ export default function ProblemsPage() {
       tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean)
     };
     try {
-      if (current && form.title === current.title && editing && current.id) {
-        const { data } = await updateProblem(current.id, { ...current, ...body, tests: current.tests });
-        setProblems((prev) => prev.map((item) => (item.id === data.id ? data : item)));
-        setCurrent(data);
-      } else if (current?.id && editing) {
-        const { data } = await updateProblem(current.id, { ...body, tests: current.tests, limits: current.limits });
+      if (current?.id && editing) {
+        const { data } = await updateProblem(current.id, body);
         setProblems((prev) => prev.map((item) => (item.id === data.id ? data : item)));
         setCurrent(data);
       } else {

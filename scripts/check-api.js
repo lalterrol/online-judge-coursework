@@ -1,4 +1,4 @@
-// npm run test:api — disposable database on local MongoDB.
+// node kursovaya/check_api.js — disposable database on local MongoDB.
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
@@ -67,7 +67,13 @@ async function main() {
     assert.equal(Object.hasOwn(profile, "passwordHash"), false);
     console.log("OK auth, profile, roles");
 
-    const problemBody = { title: "Сложение для проверки", description: "Даны числа a и b.", difficulty: "easy", points: 50 };
+    const problemBody = {
+      title: "Сложение для проверки", description: "Даны числа a и b.", difficulty: "easy", points: 50,
+      tests: [
+        { input: "2 3", output: "5", isSample: true },
+        { input: "-1 1", output: "0", isSample: false },
+      ],
+    };
     await call("POST", "/problems", 401, problemBody);
     await call("POST", "/problems", 403, problemBody, userToken);
     const p = await call("POST", "/problems", 201, problemBody, adminToken);
@@ -75,7 +81,17 @@ async function main() {
     const search = await call("GET", `/problems?search=${encodeURIComponent("Сложение")}`, 200);
     assert.deepEqual(search.map((item) => item.id), [p.id]);
     assert.equal((await call("PUT", `/problems/${p.id}`, 200, { points: 75 }, adminToken)).points, 75);
-    console.log("OK problems and search");
+    const cases = `/problems/${p.id}/tests`;
+    assert.deepEqual(search[0].tests.map((t) => t.input), ["2 3"]);
+    for (const token of [undefined, userToken, adminToken]) {
+      const doc = await call("GET", `/problems/${p.id}`, 200, undefined, token);
+      assert.deepEqual(doc.tests.map((t) => t.input), ["2 3"]);
+    }
+    assert.deepEqual((await call("GET", `/problems/${p.id}/samples`, 200)).map((t) => t.input), ["2 3"]);
+    await call("GET", cases, 401);
+    await call("GET", cases, 403, undefined, userToken);
+    assert.deepEqual((await call("GET", cases, 200, undefined, adminToken)).map((t) => t.input), ["2 3", "-1 1"]);
+    console.log("OK problems, search, sample visibility and preservation");
 
     const tour = {
       title: "Контрольный тур", description: "Проверка состава",
@@ -83,8 +99,13 @@ async function main() {
       problemIds: [p.id],
     };
     await call("POST", "/contests", 400, { ...tour, endsAt: tour.startsAt }, adminToken);
+    const missing = new mongoose.Types.ObjectId().toHexString();
+    for (const problemIds of [[p.id, "invalid"], [p.id, missing], [p.id, null], "invalid"]) {
+      await call("POST", "/contests", 400, { ...tour, problemIds }, adminToken);
+    }
     assert.deepEqual(await call("GET", "/contests", 200), []);
     const c = await call("POST", "/contests", 201, tour, adminToken);
+    await call("PUT", `/contests/${c.id}`, 400, { ...tour, problemIds: [missing] }, adminToken);
     assert.equal((await call("GET", `/contests/${c.id}`, 200)).problemIds[0].title, p.title);
     assert.equal((await call("PUT", `/contests/${c.id}`, 200, { ...tour, title: "Обновлённый тур" }, adminToken)).title, "Обновлённый тур");
     console.log("OK contests and dates");

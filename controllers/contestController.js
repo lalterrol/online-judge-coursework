@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
 const Contest = require('../models/mongo/Contest');
-require('../models/mongoProblem');
+const Problem = require('../models/mongoProblem');
 
-const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+const isValidId = (id) => typeof id === 'string' && mongoose.Types.ObjectId.isValid(id);
 
 const handleError = (res, error) => {
     if (error.name === 'ValidationError') {
@@ -41,11 +41,11 @@ const readBody = (body) => {
     const description = body.description && String(body.description).trim();
     const startsAt = body.startsAt ? new Date(body.startsAt) : null;
     const endsAt = body.endsAt ? new Date(body.endsAt) : null;
-    const problemIds = Array.isArray(body.problemIds) ? body.problemIds.filter(isValidId) : [];
+    const problemIds = body.problemIds === undefined ? [] : body.problemIds;
     return { title, description, startsAt, endsAt, problemIds };
 };
 
-const validate = ({ title, description, startsAt, endsAt }) => {
+const validate = async ({ title, description, startsAt, endsAt, problemIds }) => {
     if (!title || !description) {
         return 'Название и описание обязательны';
     }
@@ -55,13 +55,20 @@ const validate = ({ title, description, startsAt, endsAt }) => {
     if (endsAt <= startsAt) {
         return 'Окончание должно быть позже начала';
     }
+    if (!Array.isArray(problemIds) || problemIds.some((id) => !isValidId(id))) {
+        return 'Укажите корректные идентификаторы задач';
+    }
+    const uniqueIds = [...new Set(problemIds.map((id) => id.toLowerCase()))];
+    if (uniqueIds.length && await Problem.countDocuments({ _id: { $in: uniqueIds } }) !== uniqueIds.length) {
+        return 'В составе олимпиады есть несуществующие задачи';
+    }
     return '';
 };
 
 const create = async (req, res) => {
     try {
         const payload = readBody(req.body);
-        const errorText = validate(payload);
+        const errorText = await validate(payload);
         if (errorText) {
             return res.status(400).json({ error: errorText });
         }
@@ -79,7 +86,7 @@ const update = async (req, res) => {
             return res.status(400).json({ error: 'Некорректный идентификатор' });
         }
         const payload = readBody(req.body);
-        const errorText = validate(payload);
+        const errorText = await validate(payload);
         if (errorText) {
             return res.status(400).json({ error: errorText });
         }

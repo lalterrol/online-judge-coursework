@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const mongoose = require('mongoose');
 const connectMongo = require('./config/mongo');
 const problemRoutes = require('./routes/problemRoutes');
 const contestRoutes = require('./routes/contestRoutes');
@@ -17,6 +18,11 @@ app.use(express.json({ limit: '100kb' }));
 
 app.get('/', (req, res) => {
     res.json({ name: 'Онлайн-судья', ok: true });
+});
+
+app.get('/health', (req, res) => {
+    const ready = mongoose.connection.readyState === 1;
+    res.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'starting' });
 });
 
 app.use('/problems', problemRoutes);

@@ -2,6 +2,10 @@ const mongoose = require('mongoose');
 const Problem = require('../models/mongoProblem');
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+const publicProblem = (problem) => ({
+    ...problem.toJSON(),
+    tests: problem.getSampleTests()
+});
 
 const handleError = (res, error) => {
     if (error.name === 'ValidationError') {
@@ -32,7 +36,7 @@ const getAllProblems = async (req, res) => {
         }
 
         const problems = await Problem.find(filter).sort({ createdAt: 1 });
-        res.status(200).json(problems);
+        res.status(200).json(problems.map(publicProblem));
     } catch (error) {
         handleError(res, error);
     }
@@ -50,7 +54,7 @@ const getProblemById = async (req, res) => {
             return res.status(404).json({ error: 'Задача не найдена' });
         }
 
-        res.status(200).json(problem);
+        res.status(200).json(publicProblem(problem));
     } catch (error) {
         handleError(res, error);
     }
@@ -74,7 +78,7 @@ const createProblem = async (req, res) => {
             tests
         });
 
-        res.status(201).json(problem);
+        res.status(201).json(publicProblem(problem));
     } catch (error) {
         handleError(res, error);
     }
@@ -105,7 +109,7 @@ const updateProblem = async (req, res) => {
             return res.status(404).json({ error: 'Задача не найдена' });
         }
 
-        res.status(200).json(problem);
+        res.status(200).json(publicProblem(problem));
     } catch (error) {
         handleError(res, error);
     }
@@ -234,7 +238,7 @@ const addTag = async (req, res) => {
     }
 };
 
-const getSampleTests = async (req, res) => {
+const readTests = (includeHidden) => async (req, res) => {
     try {
         const { id } = req.params;
         if (!isValidId(id)) {
@@ -246,11 +250,13 @@ const getSampleTests = async (req, res) => {
             return res.status(404).json({ error: 'Задача не найдена' });
         }
 
-        res.status(200).json(problem.getSampleTests());
+        res.status(200).json(includeHidden ? problem.tests : problem.getSampleTests());
     } catch (error) {
         handleError(res, error);
     }
 };
+const getSampleTests = readTests(false);
+const getAllTests = readTests(true);
 
 const getStats = async (req, res) => {
     try {
@@ -293,5 +299,6 @@ module.exports = {
     deleteTest,
     addTag,
     getSampleTests,
+    getAllTests,
     getStats
 };

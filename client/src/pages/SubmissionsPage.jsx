@@ -12,6 +12,8 @@ export default function SubmissionsPage() {
   const [contests, setContests] = useState([]);
   const [form, setForm] = useState({ problemId: '', contestId: '', language: 'python', source: '' });
   const [error, setError] = useState('');
+  const [edit, setEdit] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const load = () => {
     if (!user) return;
@@ -55,6 +57,22 @@ export default function SubmissionsPage() {
     }
   };
 
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    if (!edit || savingEdit) return;
+    setError('');
+    setSavingEdit(true);
+    try {
+      const { data } = await updateSubmission(edit.id, { source: edit.source });
+      setRows((current) => current.map((row) => row.id === data.id ? data : row));
+      setEdit(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const remove = async (id) => {
     setError('');
     try {
@@ -88,7 +106,7 @@ export default function SubmissionsPage() {
         <div>
           <h1>Решения</h1>
           <p className="lede">
-            {user.role === 'admin' ? 'Все отправки участников. Вердикт ставит администратор.' : 'Ваши отправки. Пока вердикт не выставлен, решение можно удалить.'}
+            {user.role === 'admin' ? 'Все отправки участников. Вердикт ставит администратор.' : 'Ваши отправки. Исходный текст можно изменить до выставления вердикта.'}
           </p>
         </div>
       </div>
@@ -131,16 +149,33 @@ export default function SubmissionsPage() {
               {row.userId?.email && <span>{row.userId.email}</span>}
               {row.contestId?.title && <span>{row.contestId.title}</span>}
             </div>
-            <pre className="sample">{row.source}</pre>
+            {edit?.id === row.id ? (
+              <form className="form" onSubmit={saveEdit}>
+                <label>Исправленный текст решения
+                  <textarea value={edit.source} required maxLength={20000} disabled={savingEdit}
+                    onChange={(event) => setEdit({ ...edit, source: event.target.value })} />
+                </label>
+                <div className="row">
+                  <button className="btn" type="submit" disabled={savingEdit}>Сохранить правку</button>
+                  <button className="btn ghost" type="button" disabled={savingEdit} onClick={() => setEdit(null)}>Отмена</button>
+                </div>
+              </form>
+            ) : <pre className="sample">{row.source}</pre>}
             {row.comment && <p>{row.comment}</p>}
             <div className="row">
+              {row.status === 'pending' && row.userId?.email === user.email && edit?.id !== row.id && (
+                <button className="btn ghost" type="button" disabled={savingEdit} onClick={() => {
+                  setError('');
+                  setEdit({ id: row.id, source: row.source });
+                }}>Править решение</button>
+              )}
               {user.role === 'admin' && row.status === 'pending' && (
                 <>
                   <button className="btn" type="button" onClick={() => verdict(row.id, 'accepted')}>Зачесть</button>
                   <button className="btn ghost" type="button" onClick={() => verdict(row.id, 'rejected')}>Отклонить</button>
                 </>
               )}
-              <button className="btn warn" type="button" onClick={() => remove(row.id)}>Удалить</button>
+              <button className="btn warn" type="button" disabled={edit?.id === row.id} onClick={() => remove(row.id)}>Удалить</button>
             </div>
           </article>
         ))}

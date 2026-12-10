@@ -8,6 +8,7 @@ router.get('/', controller.getAllProblems);
 router.get('/stats', controller.getStats);
 router.get('/:id', controller.getProblemById);
 router.get('/:id/samples', controller.getSampleTests);
+router.get('/:id/tests', authenticateToken, isAdmin, controller.getAllTests);
 
 router.post('/', authenticateToken, isAdmin, controller.createProblem);
 router.put('/:id', authenticateToken, isAdmin, controller.updateProblem);
